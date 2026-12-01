@@ -1,0 +1,81 @@
+define class Replica as
+  let int epoch = 1;
+  let int position = 0;
+  let int value = 0;
+  let bool leader = false;
+
+  constructor(bool primary) {
+    self.leader = primary;
+  }
+
+  pub fnc append(int writerEpoch, int delta): bool {
+    if !self.leader || writerEpoch != self.epoch; do
+      return false;
+    fi
+    val int nextValue = self.value + delta;
+    val int nextPosition = self.position + 1;
+    self.value = nextValue;
+    self.position = nextPosition;
+    return true;
+  }
+
+  // Install a checkpoint only on the standby and only when it advances
+  // the accepted log position in the current epoch.
+  pub fnc install(int snapshotEpoch, int offset, int snapshotValue): bool {
+    if self.leader || snapshotEpoch != self.epoch || offset <= self.position; do
+      return false;
+    fi
+    self.position = offset;
+    self.value = snapshotValue;
+    return true;
+  }
+
+  // A coordinator supplies the required checkpoint position and next epoch.
+  pub fnc promote(int nextEpoch, int requiredPosition): bool {
+    if self.leader || nextEpoch <= self.epoch || requiredPosition < 0 || self.position < requiredPosition; do
+      return false;
+    fi
+    self.epoch = nextEpoch;
+    self.leader = true;
+    return true;
+  }
+
+  pub fnc generation(): int {
+    return self.epoch;
+  }
+
+  pub fnc offset(): int {
+    return self.position;
+  }
+
+  pub fnc current(): int {
+    return self.value;
+  }
+end
+
+fnc exercise(): void {
+  let mut primary = new Replica(true);
+  let mut standby = new Replica(false);
+  check(!standby.append(1, 99), "standby refuses writes");
+  check(primary.append(1, 3), "append first record");
+  val int oldPosition = primary.offset();
+  val int oldValue = primary.current();
+  check(primary.append(1, 7), "append second record");
+  check(!standby.promote(2, primary.offset()), "cannot promote before checkpoint");
+  check(standby.install(primary.generation(), primary.offset(), primary.current()), "apply latest checkpoint");
+  check(!standby.install(1, oldPosition, oldValue), "stale checkpoint cannot roll state back");
+  check(standby.promote(2, 2) && standby.current() == 10, "promote at recovered position");
+  check(!standby.append(1, 99) && !standby.install(1, 3, 99), "reject old epoch writes and checkpoint");
+  check(standby.append(2, 5) && standby.offset() == 3 && standby.current() == 15, "continue after failover");
+}
+
+fnc check(bool condition, String scenario): void {
+  if !condition; do
+    rt fail(scenario);
+  fi
+}
+
+pub fnc main(): void {
+  exercise();
+  stdio.stdout.println("PASS state-replication");
+}
