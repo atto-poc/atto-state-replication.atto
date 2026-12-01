@@ -74,3 +74,27 @@ Keep state in explicit owners; use typed operations and bounded queues, with det
 
 Suggested layout: `src/` domain and adapters; `tests/` fixtures; `formal/` models; `bench/` workloads; `docs/` evidence. See [Atto specification](https://github.com/atto-lang/atto-spec) and [POC conformance](https://github.com/atto-poc/atto-poc-conformance).
 <!-- /atto-poc-roadmap-v1 -->
+
+<!-- atto-poc-implementation-v2 -->
+## Detailed implementation design (proposed)
+
+### Components and ownership
+Sequence log, primary actor, replica applier, snapshot transport. Define typed operations and explicit error outcomes; state mutation belongs to a single identified owner.
+
+### Algorithm and milestones
+Begin with single-writer monotonic sequence and deterministic state reducer; require contiguous application, verify snapshot digest, replay suffix and reject epoch changes until fenced.
+
+### Executable acceptance workload
+Replicate 1000 mutations, drop/reorder/duplicate deliveries, restart follower and compare canonical state digest.
+
+### Formal obligations
+Prefix agreement, idempotent apply and snapshot-plus-suffix equivalence under stated assumptions. Document model bounds, assumptions and counterexamples; distinguish model evidence from implementation evidence.
+
+### Benchmark
+Replication lag, snapshot size, catch-up speed. Record workload, source/compiler SHAs, runner, raw measurements and allocation/peak-memory data.
+
+### Delivery gates
+- Deterministic Atto fixture, independent oracle and negative tests.
+- Real guest integration, bounded resource tests and failure injection.
+- Formal checks and separate applicable backend qualification; AOT and zero-guest-GC require measured evidence. Host-only and zero-step CI do not certify guest execution.
+<!-- /atto-poc-implementation-v2 -->
